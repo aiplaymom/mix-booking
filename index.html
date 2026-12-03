@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Oral health 연구팀 치약 배합기 예약창</title>
-    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.14/dist/vue.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Pretendard', sans-serif; }
@@ -46,7 +45,7 @@
         .status-btn.active-red { background: #fed7d7; color: #9b2c2c; }
 
         /* 예약 불가 경고 메시지 */
-        .disabled-banner { background: #fed7d7; color: #9b2c2c; padding: 12px; border-radius: 6px; text-align: center; font-weight: 600; margin-bottom: 15px; }
+        .disabled-banner { background: #fed7d7; color: #9b2c2c; padding: 12px; border-radius: 6px; text-align: center; font-weight: 600; margin-bottom: 15px; display: none; }
 
         /* 예약 테이블 */
         .schedule-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 6px; overflow: hidden; border: 1px solid #e2e8f0; }
@@ -68,67 +67,67 @@
 </head>
 <body>
 
-    <div id="app" class="container">
+    <div class="container">
         <h1>
             Oral health 연구팀 치약 배합기 예약창
-            <span class="sync-status" :class="{ synced: isSynced, syncing: !isSynced }">
-                {{ syncStatusText }}
-            </span>
+            <span id="syncStatus" class="sync-status synced">동기화 완료</span>
         </h1>
 
         <!-- 오늘 예약현황 요약 -->
         <div class="today-summary">
-            <h3>📅 오늘({{ todayFormatted }}) 실시간 예약 현황 요약</h3>
-            <div class="summary-list">
-                <span v-for="summary in todaySummaries" class="summary-badge" :key="summary.mixerId">
-                    <b>{{ summary.name }}:</b> {{ summary.status }}
-                </span>
-            </div>
+            <h3 id="todaySummaryTitle">📅 오늘 예약 현황 요약</h3>
+            <div id="summaryList" class="summary-list"></div>
         </div>
 
         <!-- 기기 선택 탭 -->
-        <div class="mixer-tabs">
-            <button v-for="mixer in mixers" 
-                    :class="['mixer-tab', { active: currentMixerId === mixer.id }]" 
-                    @click="currentMixerId = mixer.id"
-                    :key="mixer.id">
-                <span class="status-dot" :class="getStatusDotClass(mixer.id)"></span>
-                {{ mixer.name }}
-            </button>
-        </div>
+        <div id="mixerTabs" class="mixer-tabs"></div>
 
         <!-- 선택된 기기 상세 패널 -->
-        <div class="mixer-panel" v-if="currentMixer">
+        <div class="mixer-panel">
             <div class="panel-header">
-                <div class="panel-title">{{ currentMixer.name }} 예약 관리 ({{ currentWeekStr }})</div>
+                <div id="panelTitle" class="panel-title">예약 관리</div>
                 
                 <!-- 기기 상태 변경 버튼 -->
                 <div class="status-selector">
-                    <button class="status-btn" :class="{ 'active-green': currentMixer.status === '양호' }" @click="updateMixerStatus('양호')">양호</button>
-                    <button class="status-btn" :class="{ 'active-yellow': currentMixer.status === '수리필요' }" @click="updateMixerStatus('수리필요')">수리필요</button>
-                    <button class="status-btn" :class="{ 'active-red': currentMixer.status === '사용불가' }" @click="updateMixerStatus('사용불가')">사용불가</button>
+                    <button class="status-btn" onclick="changeStatus('양호')" id="btnStatusGreen">양호</button>
+                    <button class="status-btn" onclick="changeStatus('수리필요')" id="btnStatusYellow">수리필요</button>
+                    <button class="status-btn" onclick="changeStatus('사용불가')" id="btnStatusRed">사용불가</button>
                 </div>
             </div>
 
             <!-- 사용 불가 안내 -->
-            <div v-if="currentMixer.status === '사용불가'" class="disabled-banner">
+            <div id="disabledBanner" class="disabled-banner">
                 ⚠️ 현재 이 기기는 '사용불가' 상태이므로 예약을 진행할 수 없습니다.
             </div>
 
             <!-- 주간 예약표 -->
             <table class="schedule-table">
                 <thead>
-                    <tr>
+                    <tr id="tableHeaderRow">
                         <th style="width: 100px;">시간</th>
-                        <th v-for="dayObj in weekDays" :key="dayObj.key">
-                            {{ dayObj.label }}<br><span style="font-size: 11px; font-weight: normal; color: #718096;">({{ dayObj.dateStr }})</span>
-                        </th>
                     </tr>
                 </thead>
-                <tbody>
-                    <tr v-for="timeSlot in timeSlots" :key="timeSlot">
-                        <td style="font-weight: 600; background: #f7fafc;">{{ timeSlot }}</td>
-                        <td v-for="dayObj in weekDays" :key="dayObj.key">
-                            <div class="slot-box">
-                                <!-- 이미 예약된 경우 -->
-                                <template
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbyfg7Ot-7Hx1fGbwX4TR5M2rOSHcW9-2k1Qv2b51Sw5hY7CjTxsnI5WuZohuUpCRSEf/exec";
+
+        let currentMixerId = '1';
+        let mixers = [
+            { id: '1', name: '1번 배합기', status: '양호' },
+            { id: '2-large', name: '2번(대형)', status: '양호' },
+            { id: '2-small', name: '2번(소형)', status: '양호' },
+            { id: '3', name: '3번 배합기', status: '양호' },
+            { id: '4', name: '4번 배합기', status: '양호' },
+            { id: '5', name: '5번 배합기', status: '양호' },
+            { id: '6', name: '6번 배합기', status: '양호' },
+        ];
+        let weekDays = [];
+        let timeSlots = ['오전', '오후'];
+        let bookings = [];
+        let todayKey = '월요일';
+        let todayFormatted = '';
+        let currentWeekStr
